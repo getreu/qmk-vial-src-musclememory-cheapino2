@@ -10,15 +10,41 @@ typedef struct {
     uint8_t s;
     uint8_t v;
 } custom_hsv_t;
-static custom_hsv_t old_color;
+static custom_hsv_t old_color;  // base-layer colour: h/s as set by the user, v = base nominal brightness
 
-// Snapshot of the _L7 indicator colour (pink) taken right after it's
-// applied.  matrix_scan_user() only promotes the live colour into
-// old_color once it has moved away from this snapshot, i.e. once the user
-// has actually touched the underglow hue/sat/val keys -- otherwise leaving
-// _L7 without ever adjusting anything would restore pink instead of the
-// real base colour.
-static custom_hsv_t l7_entry_color;
+// GLOBAL BRIGHTNESS
+// Every layer colour has its own nominal V (the COLOR_* defines; for the
+// base layer the V persisted in rgblight's EEPROM).  The underglow VALUE
+// keys add one common signed offset to ALL of them, persisted in the
+// user EEPROM dword:  V_shown = nominal_V + bright_offset.
+// A step is applied to all layers together, or not at all if it would
+// saturate any of them (above 255 or below 1).  HUE/SATURATION keys only
+// change the base layer colour.
+#define BRIGHT_STEP 2
+// Nominal V of the non-base layers (_L2.._L7); keep in sync with COLOR_*.
+#define LAYER_NOMINALS 12, 10, 15, 10, 10, 10
+static int16_t bright_offset = 0;
+
+static bool bright_offset_ok(int16_t off) {
+    static const uint8_t nom[] = { LAYER_NOMINALS };
+    for (uint8_t i = 0; i < sizeof(nom); i++) {
+        int16_t v = nom[i] + off;
+        if (v < 1 || v > 255) return false;
+    }
+    int16_t b = old_color.v + off;
+    return b >= 1 && b <= 255;
+}
+
+static uint8_t scale_v(uint8_t v) {
+    int16_t r = (int16_t)v + bright_offset;
+    if (r < 1)   r = 1;
+    if (r > 255) r = 255;
+    return (uint8_t)r;
+}
+static void set_layer_color(uint8_t h, uint8_t s, uint8_t v) {
+    rgblight_sethsv_noeeprom(h, s, scale_v(v));
+}
+#define LAYER_COLOR(...) set_layer_color(__VA_ARGS__)
 
 /**
  * LAYER DEFINITIONS
@@ -43,8 +69,8 @@ enum layers { _BASE = 0, _L1, _L2, _L3, _L4, _L5, _L6, _L7 };
 /**
  * COLOR DEFINITIONS
  */
-#define COLOR_AMBER     20, 180, 10
-#define COLOR_MINT      45, 140, 10
+#define COLOR_AMBER     42, 170, 10
+#define COLOR_MINT      85, 255, 10
 #define COLOR_CYAN      140, 200, 10
 #define COLOR_LAVENDER  210, 130, 15
 #define COLOR_RED       0, 255, 12
@@ -68,6 +94,10 @@ void keyboard_post_init_user(void) {
     old_color.h = rgblight_get_hue();
     old_color.s = rgblight_get_sat();
     old_color.v = rgblight_get_val();
+    {
+        int16_t off = (int16_t)(uint16_t)eeconfig_read_user();
+        bright_offset = bright_offset_ok(off) ? off : 0;
+    }
 }
 
 /**
@@ -78,6 +108,7 @@ void keyboard_post_init_user(void) {
 void eeconfig_init_user(void) {
     rgblight_mode_noeeprom(RGBLIGHT_MODE_STATIC_LIGHT);
     rgblight_sethsv(COLOR_WHITE);
+    eeconfig_update_user(0);
 }
 
 /**
@@ -87,32 +118,26 @@ void eeconfig_init_user(void) {
 layer_state_t layer_state_set_user(layer_state_t state) {
     switch (get_highest_layer(state)) {
         case _L2:
-            rgblight_sethsv_noeeprom(COLOR_RED);
+            LAYER_COLOR(COLOR_RED);
             break;
         case _L3:
-            rgblight_sethsv_noeeprom(COLOR_CYAN);
+            LAYER_COLOR(COLOR_CYAN);
             break;
         case _L4:
-            rgblight_sethsv_noeeprom(COLOR_LAVENDER);
+            LAYER_COLOR(COLOR_LAVENDER);
             break;
         case _L5:
-            rgblight_sethsv_noeeprom(COLOR_AMBER);
+            LAYER_COLOR(COLOR_AMBER);
             break;
         case _L6:
-            rgblight_sethsv_noeeprom(COLOR_MINT);
+            LAYER_COLOR(COLOR_MINT);
             break;
         case _L7:
-            rgblight_sethsv_noeeprom(COLOR_PINK);
-            // Remember exactly what was just applied, so matrix_scan_user()
-            // can tell "still showing the indicator" apart from "the user
-            // adjusted it".
-            l7_entry_color.h = rgblight_get_hue();
-            l7_entry_color.s = rgblight_get_sat();
-            l7_entry_color.v = rgblight_get_val();
+            LAYER_COLOR(COLOR_PINK);
             break;
         default:
-            // Restore original color on base layer
-            rgblight_sethsv_noeeprom(old_color.h, old_color.s, old_color.v);
+            // Base layer: user colour at global brightness
+            set_layer_color(old_color.h, old_color.s, old_color.v);
             break;
     }
     return state;
@@ -346,30 +371,56 @@ void post_process_record_user(uint16_t keycode, keyrecord_t *record) {
 }
 
 /**
- * Keep old_color mirroring the live colour while on _L7, but only once the
- * user has actually changed it -- comparing against l7_entry_color (the
- * pink indicator snapshot) is what keeps leaving _L7 untouched from
- * clobbering old_color with pink itself.
- *
- * This can't be done in post_process_record_user() for the underglow hue/
- * saturation/value keys: process_underglow() returns false after applying each of those
- * (the normal QMK pattern for a keycode that needs no further
- * register/unregister handling), and QMK's process_record() does an early
- * return on a false result -- skipping post_process_record_quantum(), and
- * therefore post_process_record_user(), entirely for that keypress. Polling
- * here is the one hook that still sees the change before the layer is left.
+ * Underglow HUE/SATURATION/VALUE keys are handled here instead of by QMK:
+ *  - HUE/SAT change the base layer colour only (persisted to EEPROM).
+ *  - VALUE changes the common brightness offset of ALL layers (persisted
+ *    in the user EEPROM dword), unless that would saturate any layer.
+ * Layer colours are never written to rgblight's EEPROM.
  */
-void matrix_scan_user(void) {
-    if (get_highest_layer(layer_state) == _L7) {
-        uint8_t h = rgblight_get_hue();
-        uint8_t s = rgblight_get_sat();
-        uint8_t v = rgblight_get_val();
-        if (h != l7_entry_color.h || s != l7_entry_color.s || v != l7_entry_color.v) {
-            old_color.h = h;
-            old_color.s = s;
-            old_color.v = v;
-        }
+bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    switch (keycode) {
+        case QK_UNDERGLOW_HUE_UP:
+        case QK_UNDERGLOW_HUE_DOWN:
+        case QK_UNDERGLOW_SATURATION_UP:
+        case QK_UNDERGLOW_SATURATION_DOWN:
+        case QK_UNDERGLOW_VALUE_UP:
+        case QK_UNDERGLOW_VALUE_DOWN:
+            if (record->event.pressed) {
+                int16_t n;
+                switch (keycode) {
+                    case QK_UNDERGLOW_HUE_UP:   old_color.h += RGBLIGHT_HUE_STEP; break;
+                    case QK_UNDERGLOW_HUE_DOWN: old_color.h -= RGBLIGHT_HUE_STEP; break;
+                    case QK_UNDERGLOW_SATURATION_UP:
+                        n = old_color.s + RGBLIGHT_SAT_STEP;
+                        old_color.s = n > 255 ? 255 : n;
+                        break;
+                    case QK_UNDERGLOW_SATURATION_DOWN:
+                        n = old_color.s - RGBLIGHT_SAT_STEP;
+                        old_color.s = n < 0 ? 0 : n;
+                        break;
+                    case QK_UNDERGLOW_VALUE_UP:
+                        n = bright_offset + BRIGHT_STEP;
+                        if (bright_offset_ok(n)) {
+                            bright_offset = n;
+                            eeconfig_update_user((uint32_t)(uint16_t)bright_offset);
+                        }
+                        break;
+                    default:
+                        n = bright_offset - BRIGHT_STEP;
+                        if (bright_offset_ok(n)) {
+                            bright_offset = n;
+                            eeconfig_update_user((uint32_t)(uint16_t)bright_offset);
+                        }
+                        break;
+                }
+                // Persist base h/s (also sets the live colour), then
+                // re-apply the colour of the active layer.
+                rgblight_sethsv(old_color.h, old_color.s, old_color.v);
+                layer_state_set_user(layer_state);
+            }
+            return false;
     }
+    return true;
 }
 
 /**

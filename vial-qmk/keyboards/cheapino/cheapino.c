@@ -13,6 +13,7 @@ static uint8_t flash_steps_left = 50;
 static uint32_t flash_led(uint32_t trigger_time, void *cb_arg) {
     if (--flash_steps_left == 0) {
         rgblight_reload_from_eeprom();
+        layer_state_set_user(layer_state);  // re-apply layer colour + brightness offset
         return 0;
     }
     rgblight_sethsv_noeeprom(flash_steps_left * 5, 230, 70);
