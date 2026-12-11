@@ -30,3 +30,9 @@
 // Twelve layers.  Do NOT reduce this: the published .vil contains 12 layers
 // and Vial refuses to import a .vil with more layers than the firmware has.
 #define DYNAMIC_KEYMAP_LAYER_COUNT 12
+
+// LED byte order for the Waveshare RP2040-Zero, confirmed on real v2 hardware
+// (2026-11-09: red and green were swapped otherwise).  The keyboard-level
+// config.h defaults to BRG; see the comment there.
+#undef WS2812_BYTE_ORDER
+#define WS2812_BYTE_ORDER WS2812_BYTE_ORDER_GRB
