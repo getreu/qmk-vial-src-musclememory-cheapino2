@@ -73,8 +73,8 @@ enum layers { _BASE = 0, _L1, _L2, _L3, _L4, _L5, _L6, _L7 };
 /**
  * COLOR DEFINITIONS
  */
-#define COLOR_AMBER     42, 170, 10
-#define COLOR_MINT      85, 255, 10
+#define COLOR_YELLOW    42, 170, 10
+#define COLOR_GREEN     85, 255, 10
 #define COLOR_CYAN      140, 200, 10
 #define COLOR_LAVENDER  210, 130, 15
 #define COLOR_RED       0, 255, 12
@@ -147,10 +147,10 @@ layer_state_t layer_state_set_user(layer_state_t state) {
             LAYER_COLOR(COLOR_LAVENDER);
             break;
         case _L5:
-            LAYER_COLOR(COLOR_AMBER);
+            LAYER_COLOR(COLOR_YELLOW);
             break;
         case _L6:
-            LAYER_COLOR(COLOR_MINT);
+            LAYER_COLOR(COLOR_GREEN);
             break;
         case _L7:
             LAYER_COLOR(COLOR_PINK);
