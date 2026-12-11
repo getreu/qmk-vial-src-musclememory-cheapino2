@@ -17,3 +17,9 @@
 // Per-key hold-on-other-key-press, enabled only for the Compose key
 // LT(_L2, KC_APP); see get_hold_on_other_key_press() in keymap.c.
 #define HOLD_ON_OTHER_KEY_PRESS_PER_KEY
+
+// LED byte order for the Waveshare RP2040-Zero, confirmed on real v2 hardware
+// (2026-11-09: red and green were swapped otherwise).  The keyboard-level
+// config.h defaults to BRG; see the comment there.
+#undef WS2812_BYTE_ORDER
+#define WS2812_BYTE_ORDER WS2812_BYTE_ORDER_GRB
