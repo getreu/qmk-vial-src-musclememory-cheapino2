@@ -3,9 +3,13 @@
 #pragma once
 
 // Short combo window so combo-member keys that are also tap-hold keys
-// (esc/backspace, the mouse-layer/nav-layer triggers, now also combo2/
-// combo1's chord partners) aren't buffered long enough to make their own
-// hold noticeably sluggish. Defaults to TAPPING_TERM (200ms) otherwise.
-// Same fix already applied to the vial keymap's config.h for the same
-// reason (there it was TD(0)/TD(1) and a tap-dance double-tap).
+// (Esc/Backspace, the mouse-layer/nav-layer triggers, and the home-row
+// mods A S D / K L ;) aren't buffered long enough to make their own hold
+// noticeably sluggish. Defaults to TAPPING_TERM (200ms) otherwise.
+// Same fix already applied to the vial keymap's config.h.
 #define COMBO_TERM 50
+
+// Match chord keys against the base layer only, so the v1.7.0 toggle
+// chords (Esc/Backspace + home row) work unchanged from every layer, and
+// in particular switch a toggled layer off again.
+#define COMBO_ONLY_FROM_LAYER 0

@@ -169,7 +169,7 @@ layer_state_t layer_state_set_user(layer_state_t state) {
  * TAP DANCE DEFINITION
  *
  */
-// - Base Layer: Single Tap = KC_APP | Hold = Activate L2 momentarily | Double Tap = Toggle L2
+// - Base Layer: Tap = KC_APP | Hold = Activate L2 momentarily
 // - Other Layers: Any interaction = layer_clear() (Reset to Base)
 enum { TD_CMENU, TD_KP_PLUS, TD_KP_MINUS, TD_KP_DOT, TD_KP_0 };
 
@@ -295,17 +295,16 @@ void td_kp_plus_reset(tap_dance_state_t *state, void *user_data) {
 static bool td_cmenu_momentary_l2 = false;
 
 void td_cmenu_finished(tap_dance_state_t *state, void *user_data) {
-    if (!state->pressed && state->count >= 2) {
-        // Double tap always activates L2 exclusively, from any layer
-        td_cmenu_momentary_l2 = false;
-        layer_move(_L2);
-    } else if (get_highest_layer(layer_state) == _BASE) {
+    // v1.7.0: no double-tap numpad lock any more (the Esc+S / Backspace+L
+    // chords toggle the numpad instead); quick repeated taps simply send
+    // one KC_APP each.
+    if (get_highest_layer(layer_state) == _BASE) {
         if (state->pressed) {
             // Hold = Momentarily activate L2
             layer_on(_L2);
             td_cmenu_momentary_l2 = true;
         } else {
-            tap_code16(KC_APP);
+            for (uint8_t i = 0; i < state->count; i++) tap_code16(KC_APP);
         }
     } else {
         // If we are on ANY other layer, reset everything to Base
@@ -333,7 +332,7 @@ tap_dance_action_t tap_dance_actions[] = {
 // Uses the global TAPPING_TERM from keyboard.json/config.h as the baseline.
 uint16_t get_tapping_term(uint16_t keycode, keyrecord_t *record) {
     switch (keycode) {
-        // Relaxed window for the TD_4 tap dance (Menu/Layer 2 Toggle)
+        // Relaxed hold window for the Compose tap dance (Menu / momentary L2)
         case TD(TD_CMENU):
             return 350;
 
@@ -533,24 +532,32 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][2] = {
 #endif
 
 /**
- * COMBOS
- * Combos allow triggering actions by pressing multiple keys simultaneously.
- * - combo1 (M+Backspace): Go to Layer 3 (symbol layer); combo2 (V+Esc):
- *   Toggle Caps Lock (both freed up from the old Layer-7 gate now that
- *   _L4's middle thumb keys reach the system layer instead; moved off
- *   Space/Enter onto Esc/Backspace so the chord no longer shares its
- *   thumb key with every space/enter keystroke).
- * - combo_numpad: Go to Layer 2 (numpad).
+ * COMBOS (v1.7.0)
+ * A middle thumb key plus a home-row key of the same hand, mirrored:
  *
- * (The old middle-thumb-keys combo and outer-thumb-keys combo were
- * removed -- redundant with combo1/2 and with _L4's system-layer gate.)
+ *   [Esc] + [A]   /   [Backspace] + [;]    Caps Lock
+ *   [Esc] + [S]   /   [Backspace] + [L]    toggle numpad layer (_L2)
+ *   [Esc] + [D]   /   [Backspace] + [K]    toggle symbol layer (_L3)
+ *
+ * The same chord again toggles the layer off.  COMBO_ONLY_FROM_LAYER 0
+ * (config.h) matches the chord keys against the base layer, so the chords
+ * work identically on every layer -- e.g. on _L3 the [K] position holds
+ * LT(_L3, KC_UP), on _L2 the [L] position RALT_T(KC_KP_6).
+ *
+ * (v1.6.0's V+Esc, M+Backspace and Comma+Dot chords were removed.)
  */
-const uint16_t PROGMEM combo1[] = { RGUI_T(KC_M), LT(_L5, KC_BSPC), COMBO_END };
-const uint16_t PROGMEM combo2[] = { RGUI_T(KC_V), LT(_L6, KC_ESC), COMBO_END };
-const uint16_t PROGMEM combo_numpad[] = { KC_COMM, KC_DOT, COMBO_END };
+const uint16_t PROGMEM combo_caps_l[] = { LT(_L6, KC_ESC), LSFT_T(KC_A), COMBO_END };
+const uint16_t PROGMEM combo_npad_l[] = { LT(_L6, KC_ESC), RALT_T(KC_S), COMBO_END };
+const uint16_t PROGMEM combo_symb_l[] = { LT(_L6, KC_ESC), LT(_L3, KC_D), COMBO_END };
+const uint16_t PROGMEM combo_caps_r[] = { LT(_L5, KC_BSPC), RSFT_T(KC_SCLN), COMBO_END };
+const uint16_t PROGMEM combo_npad_r[] = { LT(_L5, KC_BSPC), RALT_T(KC_L), COMBO_END };
+const uint16_t PROGMEM combo_symb_r[] = { LT(_L5, KC_BSPC), LT(_L3, KC_K), COMBO_END };
 
 combo_t key_combos[] = {
-    COMBO(combo1, TO(_L3)),
-    COMBO(combo2, KC_CAPS),
-    COMBO(combo_numpad, TO(_L2))
+    COMBO(combo_caps_l, KC_CAPS),
+    COMBO(combo_npad_l, TG(_L2)),
+    COMBO(combo_symb_l, TG(_L3)),
+    COMBO(combo_caps_r, KC_CAPS),
+    COMBO(combo_npad_r, TG(_L2)),
+    COMBO(combo_symb_r, TG(_L3))
 };

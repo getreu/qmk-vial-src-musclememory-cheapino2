@@ -263,28 +263,28 @@ static void vial_seed_dynamic_defaults(void) {
     // 2. Load Dynamic Combos (These write to EEPROM)
     vial_combo_entry_t combo = {0};
 
-    // Combo 0: V + Esc -> Caps Lock (freed up from the old Layer-7 gate now
-    // that _L4's middle thumb keys reach the system layer instead; moved
-    // off Space onto Esc so the chord no longer shares its thumb key with
-    // every space keystroke)
-    combo.input[0] = RGUI_T(KC_V);
-    combo.input[1] = LT(_L6, KC_ESC);
-    combo.output = KC_CAPS_LOCK;
-    dynamic_keymap_set_combo(0, &combo);
-
-    // Combo 1: M + Backspace -> Layer 3 (symbol layer); same reasoning as
-    // Combo 0, moved off Enter onto Backspace
-    combo.input[0] = RGUI_T(KC_M);
-    combo.input[1] = LT(_L5, KC_BSPC);
-    combo.output = TO(_L3);
-    dynamic_keymap_set_combo(1, &combo);
-
-    // Combo 2: Comma + Dot -> Go to Layer 2 (numpad); renumbered down from
-    // slot 6 to close the gap left by removing the old combos 2-5
-    combo.input[0] = KC_COMM;
-    combo.input[1] = KC_DOT;
-    combo.output = TO(_L2);
-    dynamic_keymap_set_combo(2, &combo);
+    // v1.7.0: a middle thumb key plus a home-row key of the same hand,
+    // mirrored (same as the musclememory keymap's key_combos[]):
+    //   [Esc] + [A]  /  [Backspace] + [;]   Caps Lock
+    //   [Esc] + [S]  /  [Backspace] + [L]   toggle numpad layer (_L2)
+    //   [Esc] + [D]  /  [Backspace] + [K]   toggle symbol layer (_L3)
+    // The same chord again toggles the layer off; COMBO_ONLY_FROM_LAYER 0
+    // (config.h) makes the base-layer keycodes below match on every layer.
+    // (v1.6.0's V+Esc, M+Backspace and Comma+Dot chords were removed.)
+    static const uint16_t combos[][3] = {
+        { LT(_L6, KC_ESC),  LSFT_T(KC_A),    KC_CAPS_LOCK },
+        { LT(_L6, KC_ESC),  RALT_T(KC_S),    TG(_L2) },
+        { LT(_L6, KC_ESC),  LT(_L3, KC_D),   TG(_L3) },
+        { LT(_L5, KC_BSPC), RSFT_T(KC_SCLN), KC_CAPS_LOCK },
+        { LT(_L5, KC_BSPC), RALT_T(KC_L),    TG(_L2) },
+        { LT(_L5, KC_BSPC), LT(_L3, KC_K),   TG(_L3) },
+    };
+    for (uint8_t i = 0; i < sizeof(combos) / sizeof(combos[0]); i++) {
+        combo.input[0] = combos[i][0];
+        combo.input[1] = combos[i][1];
+        combo.output   = combos[i][2];
+        dynamic_keymap_set_combo(i, &combo);
+    }
 
 #endif
 
@@ -293,18 +293,24 @@ static void vial_seed_dynamic_defaults(void) {
     vial_tap_dance_entry_t td = {0};
 
     // Excerpt from: void eeconfig_init_user( )
-    // TD 0: APP / MO(_L2) momentary / TG(_L2) toggle
+    // TD 0 / TD 1 (right outer thumb, Compose): tap / momentary L2 hold.
+    // v1.7.0 dropped the double-tap numpad lock (the Esc+S / Backspace+L
+    // chords toggle the numpad instead).  With only on_tap + on_hold set,
+    // vial.c resolves a tap on the first release, without waiting for a
+    // possible second tap.
+
+    // TD 0: APP / MO(_L2) momentary
     td.on_tap = KC_APP;
     td.on_hold = MO(_L2);           // momentary L2
-    td.on_double_tap = TO(_L2);
+    td.on_double_tap = KC_NO;
     td.on_tap_hold = KC_NO;
     td.custom_tapping_term = 350;
     dynamic_keymap_set_tap_dance(0, &td);
 
-    // TD 1: TO(0) / MO(_L2) momentary / TG(_L2) toggle
+    // TD 1: TO(0) / MO(_L2) momentary
     td.on_tap = TO(0);
     td.on_hold = MO(_L2);           // momentary L2
-    td.on_double_tap = TO(_L2);
+    td.on_double_tap = KC_NO;
     td.on_tap_hold = KC_NO;
     td.custom_tapping_term = 350;
     dynamic_keymap_set_tap_dance(1, &td);

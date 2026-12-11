@@ -21,6 +21,12 @@
 // combo/tap-dance key-sharing caused the identical symptom.
 #define COMBO_TERM 50
 
+// Match chord keys against the base layer only, so the v1.7.0 toggle
+// chords (Esc/Backspace + home row) work unchanged from every layer, and
+// in particular switch a toggled layer off again (on the other layers the
+// Esc position is TD(2) and e.g. [K] is LT(_L3, KC_UP)).
+#define COMBO_ONLY_FROM_LAYER 0
+
 // Twelve layers.  Do NOT reduce this: the published .vil contains 12 layers
 // and Vial refuses to import a .vil with more layers than the firmware has.
 #define DYNAMIC_KEYMAP_LAYER_COUNT 12
