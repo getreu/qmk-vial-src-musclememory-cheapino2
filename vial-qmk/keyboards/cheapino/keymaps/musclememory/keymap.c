@@ -21,6 +21,10 @@ static custom_hsv_t old_color;  // base-layer colour: h/s as set by the user, v 
 // saturate any of them (above 255 or below 1).  HUE/SATURATION keys only
 // change the base layer colour.
 #define BRIGHT_STEP 2
+// Nominal V of the base layer.  Fixed, like the other layers' nominals, so
+// all layers look equally bright; only its hue/saturation are user-chosen.
+// (Older firmware persisted a much lower V, e.g. the default white's 5.)
+#define BASE_V 10
 // Nominal V of the non-base layers (_L2.._L7); keep in sync with COLOR_*.
 #define LAYER_NOMINALS 12, 10, 15, 10, 10, 10
 static int16_t bright_offset = 0;
@@ -78,7 +82,7 @@ enum layers { _BASE = 0, _L1, _L2, _L3, _L4, _L5, _L6, _L7 };
 // Slight warm bias (not pure hue=0/sat=0) to counteract the cool/blue cast
 // cheap WS2812 LEDs show at very low brightness -- confirmed on real v2
 // hardware 2026-11-12.
-#define COLOR_WHITE     0, 0, 5
+#define COLOR_WHITE     0, 0, BASE_V
 
 /**
  * Initialize RGB color capture
@@ -93,7 +97,7 @@ void keyboard_post_init_user(void) {
     // time we return to it.
     old_color.h = rgblight_get_hue();
     old_color.s = rgblight_get_sat();
-    old_color.v = rgblight_get_val();
+    old_color.v = BASE_V;
     {
         int16_t off = (int16_t)(uint16_t)eeconfig_read_user();
         bright_offset = bright_offset_ok(off) ? off : 0;
@@ -115,8 +119,24 @@ void eeconfig_init_user(void) {
  * LAYER VISUAL FEEDBACK
  * Changes RGB color based on active layer
  */
+// True while the LED shows the base colour (set by the default branch
+// below).  Starts false so the boot-time LED animation is never mistaken
+// for the base colour.
+static bool base_color_shown = false;
+
 layer_state_t layer_state_set_user(layer_state_t state) {
-    switch (get_highest_layer(state)) {
+    uint8_t layer = get_highest_layer(state);
+    bool    base  = layer < _L2;
+    // Leaving the base colour: take over whatever it really shows, so
+    // old_color is the last base colour even if it was changed by other
+    // means than the HUE/SAT keys below (e.g. Vial's Lighting tab).  V
+    // stays BASE_V; brightness is the global offset's job.
+    if (base_color_shown && !base) {
+        old_color.h = rgblight_get_hue();
+        old_color.s = rgblight_get_sat();
+    }
+    base_color_shown = base;
+    switch (layer) {
         case _L2:
             LAYER_COLOR(COLOR_RED);
             break;
