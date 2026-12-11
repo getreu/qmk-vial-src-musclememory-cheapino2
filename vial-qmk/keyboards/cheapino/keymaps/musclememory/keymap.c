@@ -413,10 +413,14 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         }
                         break;
                 }
-                // Persist base h/s (also sets the live colour), then
-                // re-apply the colour of the active layer.
+                // Persist base h/s to rgblight's EEPROM (nominal V), then
+                // preview the base colour at global brightness.  These keys
+                // live on _L7: re-applying the active layer colour here
+                // would immediately repaint the pink _L7 indicator, so the
+                // base colour being chosen would never be visible.  The
+                // next layer change re-applies the layer colour as usual.
                 rgblight_sethsv(old_color.h, old_color.s, old_color.v);
-                layer_state_set_user(layer_state);
+                set_layer_color(old_color.h, old_color.s, old_color.v);
             }
             return false;
     }
