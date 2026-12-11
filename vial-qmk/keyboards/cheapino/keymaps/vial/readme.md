@@ -58,8 +58,8 @@ The underglow changes color based on the active layer:
 | L2 | Red | Numpad Layer |
 | L3 | Cyan | Numbers & Navigation |
 | L4 | Lavender | Function keys (F1-F24) |
-| L5 | Amber | Navigation & Editing |
-| L6 | Mint | Mouse control |
+| L5 | Yellow | Navigation & Editing |
+| L6 | Green | Mouse control |
 | L7 | Pink | RGB & Media control |
 
 If wished for, the LEDs can be turned off for all layers (`RGB_TOG` on layer 7),
