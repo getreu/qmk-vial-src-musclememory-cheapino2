@@ -13,3 +13,7 @@
 // chords (Esc/Backspace + home row) work unchanged from every layer, and
 // in particular switch a toggled layer off again.
 #define COMBO_ONLY_FROM_LAYER 0
+
+// Per-key hold-on-other-key-press, enabled only for the Compose key
+// LT(_L2, KC_APP); see get_hold_on_other_key_press() in keymap.c.
+#define HOLD_ON_OTHER_KEY_PRESS_PER_KEY

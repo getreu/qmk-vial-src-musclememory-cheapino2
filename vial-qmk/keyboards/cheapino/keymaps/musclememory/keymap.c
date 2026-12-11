@@ -169,9 +169,9 @@ layer_state_t layer_state_set_user(layer_state_t state) {
  * TAP DANCE DEFINITION
  *
  */
-// - Base Layer: Tap = KC_APP | Hold = Activate L2 momentarily
-// - Other Layers: Any interaction = layer_clear() (Reset to Base)
-enum { TD_CMENU, TD_KP_PLUS, TD_KP_MINUS, TD_KP_DOT, TD_KP_0 };
+// Numpad arithmetic keys.  (The Compose key used to be TD_CMENU here; since
+// v1.7.0 it is the plain layer-tap COMPOSE_KEY, see below.)
+enum { TD_KP_PLUS, TD_KP_MINUS, TD_KP_DOT, TD_KP_0 };
 
 static bool kp_0_held = false;
 static bool kp_peql_held = false;
@@ -285,42 +285,24 @@ void td_kp_plus_reset(tap_dance_state_t *state, void *user_data) {
     }
 }
 
-// True while td_cmenu_finished() has switched _L2 on as a momentary layer.
-// Tracking this explicitly is necessary because get_highest_layer() reports
-// a higher layer when one is active at release time: hold [Compose] for
-// momentary numpad, then reach [D]/[K] (reachable -- _L2's left half is
-// transparent) to raise _L3, release [Compose] first -- the highest layer
-// is now _L3, so a get_highest_layer()==_L2 check never fires and the
-// numpad stays on forever.
-static bool td_cmenu_momentary_l2 = false;
-
-void td_cmenu_finished(tap_dance_state_t *state, void *user_data) {
-    // v1.7.0: no double-tap numpad lock any more (the Esc+S / Backspace+L
-    // chords toggle the numpad instead); quick repeated taps simply send
-    // one KC_APP each.
-    if (get_highest_layer(layer_state) == _BASE) {
-        if (state->pressed) {
-            // Hold = Momentarily activate L2
-            layer_on(_L2);
-            td_cmenu_momentary_l2 = true;
-        } else {
-            for (uint8_t i = 0; i < state->count; i++) tap_code16(KC_APP);
-        }
-    } else {
-        // If we are on ANY other layer, reset everything to Base
-        layer_clear();
-    }
-}
-
-void td_cmenu_reset(tap_dance_state_t *state, void *user_data) {
-    if (td_cmenu_momentary_l2) {
-        layer_off(_L2);
-        td_cmenu_momentary_l2 = false;
-    }
-}
+/**
+ * COMPOSE KEY (right outer thumb)
+ * - Base layer: tap = KC_APP (Compose), hold = numpad (_L2) while held.
+ * - Other layers: pressing it returns to the base layer (layer_clear()),
+ *   see process_record_user().
+ *
+ * v1.7.0: a plain layer-tap instead of the former TD_CMENU tap dance.  With
+ * the double-tap numpad lock gone, a tap dance only added latency: it waited
+ * out its whole 350 ms term after every tap in case a second tap followed.
+ * A layer-tap sends the tap on release.  HOLD_ON_OTHER_KEY_PRESS for this key
+ * (get_hold_on_other_key_press() below) keeps the tap dance's behaviour of
+ * choosing the numpad as soon as another key is pressed while it is down.
+ * Releasing it always switches _L2 off, even when a higher layer such as _L3
+ * was raised meanwhile (the bug td_cmenu_momentary_l2 used to work around).
+ */
+#define COMPOSE_KEY LT(_L2, KC_APP)
 
 tap_dance_action_t tap_dance_actions[] = {
-    [TD_CMENU]    = ACTION_TAP_DANCE_FN_ADVANCED(NULL, td_cmenu_finished, td_cmenu_reset),
     [TD_KP_PLUS]  = ACTION_TAP_DANCE_FN_ADVANCED(NULL, td_kp_plus_finished, td_kp_plus_reset),
     [TD_KP_MINUS] = ACTION_TAP_DANCE_FN_ADVANCED(NULL, td_kp_minus_finished, td_kp_minus_reset),
     [TD_KP_DOT]   = ACTION_TAP_DANCE_FN_ADVANCED(NULL, td_kp_dot_finished, td_kp_dot_reset),
@@ -332,8 +314,8 @@ tap_dance_action_t tap_dance_actions[] = {
 // Uses the global TAPPING_TERM from keyboard.json/config.h as the baseline.
 uint16_t get_tapping_term(uint16_t keycode, keyrecord_t *record) {
     switch (keycode) {
-        // Relaxed hold window for the Compose tap dance (Menu / momentary L2)
-        case TD(TD_CMENU):
+        // Relaxed hold window for the Compose key (Menu / momentary L2)
+        case COMPOSE_KEY:
             return 350;
 
         // Slightly more buffer for thumb-based layer taps (optional)
@@ -371,6 +353,12 @@ uint16_t get_tapping_term(uint16_t keycode, keyrecord_t *record) {
 }
 
 
+// Compose key only: another key pressed while it is down selects the hold
+// (numpad) at once, like the former tap dance did when interrupted.
+bool get_hold_on_other_key_press(uint16_t keycode, keyrecord_t *record) {
+    return keycode == COMPOSE_KEY;
+}
+
 /**
  *
  * POST-PROCESSING: post_process_record_user
@@ -397,6 +385,22 @@ void post_process_record_user(uint16_t keycode, keyrecord_t *record) {
  * Layer colours are never written to rgblight's EEPROM.
  */
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    // Compose key on any layer but the base layer: return to the base layer
+    // and swallow the key (press and its release) instead of tap/hold.
+    static bool compose_swallowed = false;
+    if (keycode == COMPOSE_KEY) {
+        if (record->event.pressed && get_highest_layer(layer_state) != _BASE) {
+            compose_swallowed = true;
+            layer_clear();
+            return false;
+        }
+        if (!record->event.pressed && compose_swallowed) {
+            compose_swallowed = false;
+            return false;
+        }
+        return true;
+    }
+
     switch (keycode) {
         case QK_UNDERGLOW_HUE_UP:
         case QK_UNDERGLOW_HUE_DOWN:
@@ -456,7 +460,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_MUTE, KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,
     LSFT_T(KC_A), RALT_T(KC_S), LT(_L3, KC_D), LCTL_T(KC_F), LALT_T(KC_G), LALT_T(KC_H), RCTL_T(KC_J), LT(_L3, KC_K), RALT_T(KC_L), RSFT_T(KC_SCLN),
     KC_Z,    KC_X,    KC_C,    RGUI_T(KC_V), KC_B,    KC_N,    RGUI_T(KC_M), KC_COMM, KC_DOT,  KC_SLSH,
-    OSL(_L4), LT(_L6, KC_ESC), MT(MOD_LGUI, KC_SPC), MT(MOD_LGUI, KC_ENT), LT(_L5, KC_BSPC), TD(TD_CMENU)
+    OSL(_L4), LT(_L6, KC_ESC), MT(MOD_LGUI, KC_SPC), MT(MOD_LGUI, KC_ENT), LT(_L5, KC_BSPC), COMPOSE_KEY
 ),
 
 // _L1 is intentionally unused and kept only to preserve layer numbering:
